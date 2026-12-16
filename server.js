@@ -229,7 +229,7 @@ const MODEL_PROFILES = Object.freeze({
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "moonshotai/kimi-k3.1-pro";
+const DEFAULT_ACTIVE_MODEL = "z-ai/glm-5.3-flash";
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
 ).trim();
