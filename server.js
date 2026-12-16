@@ -72,7 +72,18 @@ let activeRequests = 0;
 // ============================================================
 
 const MODEL_PROFILES = Object.freeze({
-
+  "deepseek-ai/deepseek-v4-pro": {
+    maxTokens: 6144,
+    temperature: 0.85,
+    topP: 0.95,
+    advanced: [
+      "frequency_penalty",
+      "presence_penalty",
+      "tools",
+      "tool_choice"
+    ]
+  },
+  
   "mistralai/mistral-large-4-1t-a52b": {
     maxTokens: 4096,
     temperature: 0.7,
