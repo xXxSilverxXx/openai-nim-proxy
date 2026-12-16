@@ -229,7 +229,7 @@ const MODEL_PROFILES = Object.freeze({
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "google/gemma-3-4b-it";
+const DEFAULT_ACTIVE_MODEL = "thinkingmachines/inkling-2-mini";
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
 ).trim();
