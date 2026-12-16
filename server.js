@@ -72,9 +72,15 @@ let activeRequests = 0;
 // ============================================================
 
 const MODEL_PROFILES = Object.freeze({
-  "deepseek-ai/deepseek-v4-pro": {
+
+  // ==========================================================
+  // PRIMARY TEST MODEL
+  // Kimi K3.1 Pro
+  // ==========================================================
+
+  "moonshotai/kimi-k3.1-pro": {
     maxTokens: 6144,
-    temperature: 0.85,
+    temperature: 0.9,
     topP: 0.95,
     advanced: [
       "frequency_penalty",
@@ -83,25 +89,19 @@ const MODEL_PROFILES = Object.freeze({
       "tool_choice"
     ]
   },
-  
-  "mistralai/mistral-large-4-1t-a52b": {
-    maxTokens: 4096,
-    temperature: 0.7,
-    advanced: [
-      "frequency_penalty",
-      "presence_penalty",
-      "tools",
-      "tool_choice"
-    ]
-  },
 
-  "z-ai/glm-5.3-flash": {
-    maxTokens: 4096,
-    temperature: 0.7,
+  // ==========================================================
+  // RESERVE MODELS
+  // These are NOT automatically selected.
+  // ==========================================================
+
+  "qwen/qwen4-35b-a3b": {
+    maxTokens: 6144,
+    temperature: 0.9,
+    topP: 0.95,
     extra: {
-      reasoning_effort: "low",
       chat_template_kwargs: {
-        clear_thinking: true
+        enable_thinking: false
       }
     },
     advanced: [
@@ -122,23 +122,39 @@ const MODEL_PROFILES = Object.freeze({
     ]
   },
 
-  "moonshotai/kimi-k2.6": {
-    maxTokens: 4096,
-    temperature: 0.7,
+  "z-ai/glm-5.3-flash": {
+    maxTokens: 6144,
+    temperature: 0.9,
+    topP: 0.95,
     extra: {
+      reasoning_effort: "low",
       chat_template_kwargs: {
-        thinking: false
+        clear_thinking: true
       }
     },
     advanced: [
+      "frequency_penalty",
+      "presence_penalty",
+      "tools",
+      "tool_choice"
+    ]
+  },
+
+  "stepfun-ai/step-5-preview": {
+    maxTokens: 4096,
+    temperature: 0.8,
+    topP: 0.95,
+    advanced: [
+      "frequency_penalty",
+      "presence_penalty",
       "tools",
       "tool_choice"
     ]
   },
 
   "nvidia/nemotron-3.5-lightning-30b-a3b": {
-    maxTokens: 3072,
-    temperature: 1.0,
+    maxTokens: 4096,
+    temperature: 0.9,
     topP: 0.95,
     extra: {
       chat_template_kwargs: {
@@ -149,7 +165,7 @@ const MODEL_PROFILES = Object.freeze({
 
   "nvidia/nemotron-3.5-bolt-e4b": {
     maxTokens: 3072,
-    temperature: 1.0,
+    temperature: 0.9,
     topP: 0.95,
     extra: {
       chat_template_kwargs: {
@@ -163,47 +179,57 @@ const MODEL_PROFILES = Object.freeze({
     ]
   },
 
-  "google/gemma-4-31b-it": {
-    maxTokens: 3072,
-    temperature: 0.8,
-    extra: {
-      chat_template_kwargs: {
-        enable_thinking: false
-      }
-    }
-  },
-
-  "writer/palmyra-creative-122b": {
-    maxTokens: 3072,
-    temperature: 0.8
-  },
-
   "nvidia/nemotron-3-ultra-550b-a55b": {
     maxTokens: 4096,
-    temperature: 0.7
+    temperature: 0.8,
+    topP: 0.95
   },
 
-  "stepfun-ai/step-5-preview": {
+  "nvidia/nemotron-3.5-super-vl-120b-a12b": {
     maxTokens: 4096,
-    temperature: 0.5,
-    topP: 1,
-    advanced: [
-      "frequency_penalty",
-      "presence_penalty",
-      "tools",
-      "tool_choice"
-    ]
+    temperature: 0.8,
+    topP: 0.95
   },
 
-  "deepseek-ai/deepseek-v4.1-flash": {
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
     maxTokens: 4096,
-    temperature: 0.7
+    temperature: 0.8,
+    topP: 0.95
+  },
+
+  "google/gemma-3-12b-it": {
+    maxTokens: 3072,
+    temperature: 0.8,
+    topP: 0.95
+  },
+
+  "google/gemma-3-4b-it": {
+    maxTokens: 3072,
+    temperature: 0.8,
+    topP: 0.95
+  },
+
+  "poolside/laguna-xs-2.1": {
+    maxTokens: 4096,
+    temperature: 0.8,
+    topP: 0.95
+  },
+
+  "thinkingmachines/inkling-2-mini": {
+    maxTokens: 4096,
+    temperature: 0.8,
+    topP: 0.95
+  },
+
+  "thinkingmachines/inkling-2-small": {
+    maxTokens: 4096,
+    temperature: 0.8,
+    topP: 0.95
   }
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "deepseek-ai/deepseek-v4-pro";
-
+const DEFAULT_ACTIVE_MODEL = "moonshotai/kimi-k3.1-pro";
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
 ).trim();
