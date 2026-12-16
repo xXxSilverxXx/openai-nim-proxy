@@ -191,7 +191,7 @@ const MODEL_PROFILES = Object.freeze({
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "minimaxai/minimax-m3.1-flash";
+const DEFAULT_ACTIVE_MODEL = "deepseek-ai/deepseek-v4-pro";
 
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
