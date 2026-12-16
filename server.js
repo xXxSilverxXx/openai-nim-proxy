@@ -1153,9 +1153,22 @@ async function forwardStreamingResponse(upstream, req, res) {
   return new Promise((resolve) => {
     let settled = false;
     let buffer = "";
+
+    // Existing stream counters
     let chunksForwarded = 0;
     let chunksSkipped = 0;
-    let receivedDone = false;
+
+    // Diagnostic counters
+    let contentChunks = 0;
+    let reasoningChunks = 0;
+    let reasoningOnlyChunks = 0;
+    let toolCallChunks = 0;
+    let finishReasonCount = 0;
+    const finishReasons = new Set();
+
+    // Track upstream and proxy completion separately
+    let upstreamDoneReceived = false;
+    let doneSent = false;
 
     const finish = () => {
       if (settled) return;
@@ -1178,9 +1191,9 @@ async function forwardStreamingResponse(upstream, req, res) {
     };
 
     const sendDone = () => {
-      if (receivedDone || settled) return;
+      if (doneSent || settled) return;
 
-      receivedDone = true;
+      doneSent = true;
 
       if (!res.destroyed && !res.writableEnded) {
         res.write("data: [DONE]\n\n");
@@ -1196,8 +1209,6 @@ async function forwardStreamingResponse(upstream, req, res) {
         return null;
       }
 
-      // ChubAI can encounter errors when a chunk has
-      // an empty choices array and attempts to read delta.
       if (chunk.choices.length === 0) {
         return null;
       }
@@ -1211,12 +1222,10 @@ async function forwardStreamingResponse(upstream, req, res) {
 
         let delta = choice.delta;
 
-        // Some providers may send message instead of delta.
         if (!isObject(delta) && isObject(choice.message)) {
           delta = choice.message;
         }
 
-        // A valid OpenAI streaming chunk must have a delta.
         if (!isObject(delta)) {
           if (
             choice.finish_reason !== undefined &&
@@ -1228,13 +1237,10 @@ async function forwardStreamingResponse(upstream, req, res) {
           }
         }
 
-        // Preserve all delta fields, including reasoning_content.
-        // Never move reasoning into content.
         const normalizedDelta = {
           ...delta
         };
 
-        // Ensure content is either a string or null when present.
         if (
           normalizedDelta.content !== undefined &&
           normalizedDelta.content !== null &&
@@ -1294,6 +1300,7 @@ async function forwardStreamingResponse(upstream, req, res) {
       const data = dataLines.join("\n");
 
       if (data === "[DONE]") {
+        upstreamDoneReceived = true;
         sendDone();
         return;
       }
@@ -1313,6 +1320,72 @@ async function forwardStreamingResponse(upstream, req, res) {
         chunksSkipped++;
         return;
       }
+
+      // ----------------------------------------
+      // STREAM DIAGNOSTICS
+      // ----------------------------------------
+
+      let hasContent = false;
+      let hasReasoning = false;
+      let hasToolCalls = false;
+
+      for (const choice of normalized.choices) {
+        const delta = choice.delta;
+
+        if (
+          typeof delta.content === "string" &&
+          delta.content.length > 0
+        ) {
+          hasContent = true;
+        } else if (
+          Array.isArray(delta.content) &&
+          delta.content.length > 0
+        ) {
+          hasContent = true;
+        }
+
+        if (
+          typeof delta.reasoning_content === "string" &&
+          delta.reasoning_content.length > 0
+        ) {
+          hasReasoning = true;
+        }
+
+        if (
+          Array.isArray(delta.tool_calls) &&
+          delta.tool_calls.length > 0
+        ) {
+          hasToolCalls = true;
+        }
+
+        if (
+          choice.finish_reason !== undefined &&
+          choice.finish_reason !== null
+        ) {
+          finishReasonCount++;
+          finishReasons.add(String(choice.finish_reason));
+        }
+      }
+
+      if (hasContent) {
+        contentChunks++;
+      }
+
+      if (hasReasoning) {
+        reasoningChunks++;
+      }
+
+      if (hasReasoning && !hasContent) {
+        reasoningOnlyChunks++;
+      }
+
+      if (hasToolCalls) {
+        toolCallChunks++;
+      }
+
+      // ----------------------------------------
+      // FORWARD NORMALIZED CHUNK
+      // ----------------------------------------
 
       chunksForwarded++;
 
@@ -1352,13 +1425,11 @@ async function forwardStreamingResponse(upstream, req, res) {
     };
 
     const onEnd = () => {
-      // Process any final event without a trailing blank line.
       if (buffer.trim()) {
         processEvent(buffer);
         buffer = "";
       }
 
-      // Some upstreams close normally without sending [DONE].
       sendDone();
 
       console.log(
@@ -1366,7 +1437,14 @@ async function forwardStreamingResponse(upstream, req, res) {
         "id:", req.requestId,
         "forwarded:", chunksForwarded,
         "skipped:", chunksSkipped,
-        "done_received:", receivedDone
+        "content_chunks:", contentChunks,
+        "reasoning_chunks:", reasoningChunks,
+        "reasoning_only_chunks:", reasoningOnlyChunks,
+        "tool_call_chunks:", toolCallChunks,
+        "finish_reason_count:", finishReasonCount,
+        "finish_reasons:", Array.from(finishReasons),
+        "upstream_done_received:", upstreamDoneReceived,
+        "proxy_done_sent:", doneSent
       );
 
       finish();
