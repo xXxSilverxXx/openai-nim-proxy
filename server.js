@@ -229,7 +229,7 @@ const MODEL_PROFILES = Object.freeze({
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "thinkingmachines/inkling-2-mini";
+const DEFAULT_ACTIVE_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
 ).trim();
