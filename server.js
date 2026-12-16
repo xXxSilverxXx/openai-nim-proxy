@@ -79,16 +79,11 @@ const MODEL_PROFILES = Object.freeze({
   // ==========================================================
 
   "moonshotai/kimi-k3.1-pro": {
-    maxTokens: 6144,
-    temperature: 0.9,
-    topP: 0.95,
-    advanced: [
-      "frequency_penalty",
-      "presence_penalty",
-      "tools",
-      "tool_choice"
-    ]
-  },
+  maxTokens: 6144,
+  temperature: 0.9,
+  topP: 0.95,
+  advanced: ["frequency_penalty","presence_penalty","tools","tool_choice"]
+},
 
   // ==========================================================
   // RESERVE MODELS
