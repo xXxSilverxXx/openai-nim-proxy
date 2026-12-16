@@ -1113,6 +1113,28 @@ function normalizeCompletion(result, req) {
 // We deliberately do not merge or reinterpret any streamed fields.
 // ============================================================
 
+// ============================================================
+// STREAMING RESPONSE HANDLER
+//
+// Parses NVIDIA SSE events and normalizes them into
+// OpenAI-compatible chat completion chunks.
+//
+// Supports:
+//   - JanitorAI
+//   - ChubAI / Venus
+//   - Content deltas
+//   - reasoning_content (kept separate)
+//   - Tool calls
+//   - Finish reasons
+//   - Usage information
+//   - [DONE] termination
+//
+// Skips malformed and empty-choice events that can cause
+// frontend errors such as "undefined delta choices".
+//
+// Never merges reasoning into character dialogue.
+// ============================================================
+
 async function forwardStreamingResponse(upstream, req, res) {
   res.status(200);
 
@@ -1124,17 +1146,20 @@ async function forwardStreamingResponse(upstream, req, res) {
     "X-Request-ID": req.requestId
   });
 
-  // Tell Express/Node to begin the SSE response immediately.
-
   if (typeof res.flushHeaders === "function") {
     res.flushHeaders();
   }
 
   return new Promise((resolve) => {
     let settled = false;
+    let buffer = "";
+    let chunksForwarded = 0;
+    let chunksSkipped = 0;
+    let receivedDone = false;
 
     const finish = () => {
       if (settled) return;
+
       settled = true;
 
       if (!res.writableEnded && !res.destroyed) {
@@ -1144,7 +1169,210 @@ async function forwardStreamingResponse(upstream, req, res) {
       resolve();
     };
 
-    upstream.data.on("error", (err) => {
+    const writeSSE = (data) => {
+      if (settled || res.destroyed || res.writableEnded) {
+        return false;
+      }
+
+      return res.write("data: " + JSON.stringify(data) + "\n\n");
+    };
+
+    const sendDone = () => {
+      if (receivedDone || settled) return;
+
+      receivedDone = true;
+
+      if (!res.destroyed && !res.writableEnded) {
+        res.write("data: [DONE]\n\n");
+      }
+    };
+
+    const normalizeChunk = (chunk) => {
+      if (!isObject(chunk)) {
+        return null;
+      }
+
+      if (!Array.isArray(chunk.choices)) {
+        return null;
+      }
+
+      // ChubAI can encounter errors when a chunk has
+      // an empty choices array and attempts to read delta.
+      if (chunk.choices.length === 0) {
+        return null;
+      }
+
+      const normalizedChoices = [];
+
+      for (const choice of chunk.choices) {
+        if (!isObject(choice)) {
+          continue;
+        }
+
+        let delta = choice.delta;
+
+        // Some providers may send message instead of delta.
+        if (!isObject(delta) && isObject(choice.message)) {
+          delta = choice.message;
+        }
+
+        // A valid OpenAI streaming chunk must have a delta.
+        if (!isObject(delta)) {
+          if (
+            choice.finish_reason !== undefined &&
+            choice.finish_reason !== null
+          ) {
+            delta = {};
+          } else {
+            continue;
+          }
+        }
+
+        // Preserve all delta fields, including reasoning_content.
+        // Never move reasoning into content.
+        const normalizedDelta = {
+          ...delta
+        };
+
+        // Ensure content is either a string or null when present.
+        if (
+          normalizedDelta.content !== undefined &&
+          normalizedDelta.content !== null &&
+          typeof normalizedDelta.content !== "string" &&
+          !Array.isArray(normalizedDelta.content)
+        ) {
+          normalizedDelta.content = String(normalizedDelta.content);
+        }
+
+        normalizedChoices.push({
+          index: Number.isInteger(choice.index)
+            ? choice.index
+            : 0,
+
+          delta: normalizedDelta,
+
+          finish_reason: choice.finish_reason ?? null
+        });
+      }
+
+      if (normalizedChoices.length === 0) {
+        return null;
+      }
+
+      return {
+        id: typeof chunk.id === "string"
+          ? chunk.id
+          : "chatcmpl-" + req.requestId,
+
+        object: "chat.completion.chunk",
+
+        created: Number.isInteger(chunk.created)
+          ? chunk.created
+          : Math.floor(Date.now() / 1000),
+
+        model: ACTIVE_MODEL,
+
+        choices: normalizedChoices,
+
+        ...(isObject(chunk.usage)
+          ? { usage: chunk.usage }
+          : {})
+      };
+    };
+
+    const processEvent = (event) => {
+      const lines = event.split(/\r?\n/);
+
+      const dataLines = lines
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trim());
+
+      if (dataLines.length === 0) {
+        return;
+      }
+
+      const data = dataLines.join("\n");
+
+      if (data === "[DONE]") {
+        sendDone();
+        return;
+      }
+
+      let parsed;
+
+      try {
+        parsed = JSON.parse(data);
+      } catch (_err) {
+        chunksSkipped++;
+        return;
+      }
+
+      const normalized = normalizeChunk(parsed);
+
+      if (!normalized) {
+        chunksSkipped++;
+        return;
+      }
+
+      chunksForwarded++;
+
+      writeSSE(normalized);
+    };
+
+    const processBuffer = () => {
+      let boundary;
+
+      while (
+        (boundary = buffer.search(/\r?\n\r?\n/)) !== -1
+      ) {
+        const event = buffer.slice(0, boundary);
+
+        const separator = buffer.slice(boundary).match(/^\r?\n\r?\n/);
+
+        const separatorLength = separator
+          ? separator[0].length
+          : 2;
+
+        buffer = buffer.slice(boundary + separatorLength);
+
+        if (event.trim()) {
+          processEvent(event);
+        }
+      }
+    };
+
+    const onData = (rawChunk) => {
+      if (settled) return;
+
+      buffer += Buffer.isBuffer(rawChunk)
+        ? rawChunk.toString("utf8")
+        : String(rawChunk);
+
+      processBuffer();
+    };
+
+    const onEnd = () => {
+      // Process any final event without a trailing blank line.
+      if (buffer.trim()) {
+        processEvent(buffer);
+        buffer = "";
+      }
+
+      // Some upstreams close normally without sending [DONE].
+      sendDone();
+
+      console.log(
+        "[STREAM SUMMARY]",
+        "id:", req.requestId,
+        "forwarded:", chunksForwarded,
+        "skipped:", chunksSkipped,
+        "done_received:", receivedDone
+      );
+
+      finish();
+    };
+
+    const onError = (err) => {
       console.error(
         "[STREAM UPSTREAM ERROR]",
         "id:", req.requestId,
@@ -1153,23 +1381,19 @@ async function forwardStreamingResponse(upstream, req, res) {
       );
 
       finish();
-    });
+    };
 
-    upstream.data.on("end", finish);
+    const onClose = () => {
+      if (!settled && !res.writableEnded) {
+        finish();
+      }
+    };
 
-    res.on("finish", () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    });
+    upstream.data.on("data", onData);
+    upstream.data.on("end", onEnd);
+    upstream.data.on("error", onError);
 
-    res.on("close", () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    });
-
-    upstream.data.pipe(res);
+    res.on("close", onClose);
   });
 }
 
