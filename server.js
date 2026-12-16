@@ -229,7 +229,7 @@ const MODEL_PROFILES = Object.freeze({
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+const DEFAULT_ACTIVE_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
 ).trim();
