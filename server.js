@@ -82,6 +82,11 @@ const MODEL_PROFILES = Object.freeze({
   maxTokens: 6144,
   temperature: 0.9,
   topP: 0.95,
+  extra: {
+    chat_template_kwargs: {
+      thinking: false
+    }
+  },
   advanced: ["tools","tool_choice"]
 },
 
