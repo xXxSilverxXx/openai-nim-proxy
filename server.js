@@ -229,7 +229,7 @@ const MODEL_PROFILES = Object.freeze({
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "z-ai/glm-5.3-flash";
+const DEFAULT_ACTIVE_MODEL = "stepfun-ai/step-5-preview";
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
 ).trim();
