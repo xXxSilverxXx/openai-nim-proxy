@@ -229,7 +229,7 @@ const MODEL_PROFILES = Object.freeze({
 
 });
 
-const DEFAULT_ACTIVE_MODEL = "stepfun-ai/step-5-preview";
+const DEFAULT_ACTIVE_MODEL = "google/gemma-3-12b-it";
 const ACTIVE_MODEL = (
   process.env.ACTIVE_MODEL || DEFAULT_ACTIVE_MODEL
 ).trim();
