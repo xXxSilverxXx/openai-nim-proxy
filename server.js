@@ -398,16 +398,15 @@ function buildPayload(body, streaming) {
   // Compatible frontend parameters.
   // Avoid blindly forwarding unsupported sampling/reasoning options.
 
-  for (const name of [
-    "temperature",
-    "top_p",
-    "stop",
-    "seed"
-  ]) {
-    if (body[name] !== undefined && body[name] !== null) {
-      payload[name] = body[name];
-    }
+for (const name of [
+  "temperature",
+  "stop",
+  "seed"
+]) {
+  if (body[name] !== undefined && body[name] !== null) {
+    payload[name] = body[name];
   }
+}
 
   // Only parameters explicitly permitted by the active model profile.
 
